@@ -48,6 +48,7 @@ function formatAirDate(d: string): string {
 interface AirInfo {
   firstAirDate: string | null;
   nextEpisodeAirDate: string | null;
+  isAnime: boolean;
 }
 
 /**
@@ -71,7 +72,7 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
     fetch(`/api/tmdb/seasons?id=${tmdbId}`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
-        setAirInfo({ firstAirDate: data.firstAirDate ?? null, nextEpisodeAirDate: data.nextEpisodeAirDate ?? null });
+        setAirInfo({ firstAirDate: data.firstAirDate ?? null, nextEpisodeAirDate: data.nextEpisodeAirDate ?? null, isAnime: data.isAnime === true });
         setFetchedSeasons(((data.seasons ?? []) as TmdbSeason[]).filter((s) => s.season_number >= 0 && s.episode_count > 0));
       })
       .catch(() => setFetchedSeasons([]));
@@ -164,6 +165,13 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
     if (touched || statePending || owned || latestSeason === 0) return;
     setFullSeasons(new Set([latestSeason]));
   }, [latestSeason, touched, statePending, owned]);
+
+  // --- anime audio (new adds only) ---
+  // Subbed is the default the moment TMDB says this is anime; 'dub' waits
+  // for dubbed or dual-audio releases, '' opts out back to the Quality
+  // section. Server-side the pick resolves to a Weavarr-managed profile.
+  const isAnime = airInfo?.isAnime === true;
+  const [animeAudio, setAnimeAudio] = useState<'' | 'sub' | 'dub'>('sub');
 
   // --- quality (new adds only) ---
   const [highestQuality, setHighestQuality] = useState(false);
@@ -350,8 +358,12 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
               episodePicks: picks,
               unaired,
               monitorFuture,
-              highestQuality: highestQuality && highestConfigured,
-              profileOverride: profileOverride || undefined,
+              // An audio pick resolves to its own profile server-side, so the
+              // manual quality choices only apply without one.
+              anime: isAnime,
+              animeAudio: isAnime && animeAudio ? animeAudio : undefined,
+              highestQuality: highestQuality && highestConfigured && !(isAnime && animeAudio),
+              profileOverride: (isAnime && animeAudio ? undefined : profileOverride) || undefined,
             }),
           });
       const data = await res.json();
@@ -575,20 +587,47 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
           </div>
         )}
 
+        {!owned && !pending && isAnime && (
+          <div className="space-y-2">
+            <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Audio</h4>
+            <select
+              value={animeAudio}
+              onChange={(e) => setAnimeAudio(e.target.value as '' | 'sub' | 'dub')}
+              aria-label="Anime audio preference"
+              className="w-full px-2 py-1.5 rounded-lg text-sm bg-zinc-800 text-zinc-300 border border-zinc-700"
+            >
+              <option value="sub">Subbed (original audio)</option>
+              <option value="dub">Dubbed (English audio)</option>
+              <option value="">No preference (use Quality below)</option>
+            </select>
+            {animeAudio === 'dub' && (
+              <p className="text-xs text-zinc-500">
+                Episodes wait for a dubbed or dual audio release instead of grabbing a sub-only one.
+              </p>
+            )}
+            {animeAudio === 'sub' && (
+              <p className="text-xs text-zinc-500">Dub-only releases are skipped. Dual audio still counts, it carries the original track.</p>
+            )}
+          </div>
+        )}
+
         {!owned && !pending && (
           <div className="space-y-2">
-            <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Quality</h4>
+            <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+              Quality
+              {isAnime && animeAudio && <span className="ml-2 normal-case font-normal text-zinc-500">handled by the audio choice above</span>}
+            </h4>
             <label
               className={`flex items-center gap-2 text-sm select-none ${
-                profileOverride || !highestConfigured ? 'text-zinc-600' : 'text-zinc-300 cursor-pointer'
+                profileOverride || !highestConfigured || (isAnime && animeAudio) ? 'text-zinc-600' : 'text-zinc-300 cursor-pointer'
               }`}
               title={!highestConfigured ? 'Set a Highest Quality Profile in Settings to use this' : undefined}
             >
               <input
                 type="checkbox"
-                checked={highestQuality && highestConfigured}
+                checked={highestQuality && highestConfigured && !(isAnime && animeAudio)}
                 onChange={(e) => setHighestQuality(e.target.checked)}
-                disabled={Boolean(profileOverride) || !highestConfigured}
+                disabled={Boolean(profileOverride) || !highestConfigured || Boolean(isAnime && animeAudio)}
                 className="accent-amber-400"
               />
               Download highest quality
@@ -597,9 +636,9 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
               <p className="text-xs text-red-400">{profilesError}</p>
             ) : (
               <select
-                value={profileOverride}
+                value={isAnime && animeAudio ? '' : profileOverride}
                 onChange={(e) => setProfileOverride(e.target.value)}
-                disabled={profiles === null}
+                disabled={profiles === null || Boolean(isAnime && animeAudio)}
                 aria-label="Override quality profile for this request"
                 className="w-full px-2 py-1.5 rounded-lg text-sm bg-zinc-800 text-zinc-300 border border-zinc-700 disabled:opacity-60"
               >

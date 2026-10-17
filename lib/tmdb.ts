@@ -352,6 +352,8 @@ export interface TvSeasonsResult {
   firstAirDate: string | null;
   /** Air date of the next scheduled episode - present exactly when not everything has aired yet. */
   nextEpisodeAirDate: string | null;
+  /** Animation genre + Japanese origin - unlocks the Subbed/Dubbed audio choice in the request modal. */
+  isAnime: boolean;
 }
 
 export async function getTvSeasons(id: number): Promise<TvSeasonsResult> {
@@ -370,6 +372,9 @@ export async function getTvSeasons(id: number): Promise<TvSeasonsResult> {
     })),
     firstAirDate: (data.first_air_date as string) || null,
     nextEpisodeAirDate: (data.next_episode_to_air?.air_date as string) ?? null,
+    isAnime:
+      ((data.genres ?? []) as { id?: number }[]).some((g) => g.id === 16) &&
+      (data.original_language === 'ja' || ((data.origin_country ?? []) as string[]).includes('JP')),
   };
 }
 

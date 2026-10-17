@@ -6,6 +6,7 @@ import { notifyAllChannels } from './notificationChannels';
 import { findTvIdByTvdbId, findTvIdByImdbId, getTvExternalIds } from './tmdb';
 import type { ImportHistoryItem } from './importHistory';
 import { recordRequest } from './requestLedger';
+import { ensureAnimeProfileName } from './sonarrAnime';
 import { readableApiError } from './httpError';
 
 // Enable defaults on (unset !== 'false') - Sonarr is core to this app and
@@ -51,6 +52,8 @@ export async function addSeriesToSonarr({
   source = 'app',
   tmdbId,
   unaired = false,
+  anime = false,
+  animeAudio = null,
 }: {
   imdbId: string | null;
   title: string;
@@ -71,6 +74,10 @@ export async function addSeriesToSonarr({
   profileOverride?: string | null;
   /** Request-ledger attribution: 'app' (human click) or 'watchlist' (auto-add). */
   source?: 'app' | 'watchlist';
+  /** Animation + Japanese origin per TMDB - sets Sonarr's series type to anime so absolute-numbered releases parse. */
+  anime?: boolean;
+  /** The modal's Subbed/Dubbed pick - resolves to a Weavarr-managed anime profile, winning over every other profile choice. */
+  animeAudio?: 'sub' | 'dub' | null;
 }) {
   if (!SONARR_URL || !SONARR_KEY) throw new Error('Sonarr is not configured');
 
@@ -78,6 +85,10 @@ export async function addSeriesToSonarr({
   if (!series) throw new Error('No matching series found in Sonarr');
 
   if (series.id) return { alreadyAdded: true };
+
+  // Resolved BEFORE the profile list fetch below so a just-created anime
+  // profile is in that list.
+  const animeProfileName = animeAudio ? await ensureAnimeProfileName(animeAudio) : null;
 
   const [profilesRes, foldersRes] = await Promise.all([
     fetchWithTimeout(`${SONARR_URL}/api/v3/qualityprofile`, { headers: headers(), cache: 'no-store' }),
@@ -90,7 +101,7 @@ export async function addSeriesToSonarr({
   if (!profiles?.length) throw new Error('Sonarr has no quality profile configured');
   if (!folders?.length) throw new Error('Sonarr has no root folder configured');
 
-  const preferredName = profileOverride || (highestQuality ? SONARR_HIGHEST_PROFILE : SONARR_DEFAULT_PROFILE);
+  const preferredName = animeProfileName || profileOverride || (highestQuality ? SONARR_HIGHEST_PROFILE : SONARR_DEFAULT_PROFILE);
   const profile = pickQualityProfile(profiles, preferredName);
   if (preferredName && profile.name.toLowerCase() !== preferredName.trim().toLowerCase()) {
     notifyAllChannels(
@@ -122,6 +133,7 @@ export async function addSeriesToSonarr({
       qualityProfileId: profile.id,
       rootFolderPath: folders[0].path,
       monitored: true,
+      ...(anime ? { seriesType: 'anime' } : {}),
       // monitorNewItems controls whether seasons that don't exist yet get
       // monitored when Sonarr discovers them - the modal's "future seasons"
       // toggle. Preset path keeps Sonarr's default behavior.
