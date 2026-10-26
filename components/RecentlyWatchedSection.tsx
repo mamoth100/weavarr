@@ -172,7 +172,7 @@ function DeleteAllButton({
           ? `Deleting ${progress.done}/${progress.total}…`
           : status === 'confirm'
             ? `Really delete all ${items.length}?`
-            : 'Delete all'}
+            : 'Delete all watched'}
       </button>
       {failures > 0 && <span className="text-xs text-red-400">{failures} failed - rows kept</span>}
     </span>
