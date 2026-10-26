@@ -114,6 +114,71 @@ function RecentlyWatchedDeleteButton({ item, onDeleted, onAftermath }: { item: R
   );
 }
 
+/** Two-click bulk delete of everything the section currently lists. Sequential so each row disappears as its file goes, and failures leave their rows in place with a count. */
+function DeleteAllButton({
+  items,
+  onItemDeleted,
+  onAftermath,
+}: {
+  items: RecentlyWatchedItem[];
+  onItemDeleted: (key: string) => void;
+  onAftermath: (a: DeleteAftermath) => void;
+}) {
+  const [status, setStatus] = useState<'idle' | 'confirm' | 'busy'>('idle');
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [failures, setFailures] = useState(0);
+
+  async function run() {
+    setStatus('busy');
+    setFailures(0);
+    const targets = [...items];
+    let failed = 0;
+    for (let i = 0; i < targets.length; i++) {
+      setProgress({ done: i + 1, total: targets.length });
+      const item = targets[i];
+      try {
+        const url = item.type === 'movie' ? '/api/radarr/delete' : '/api/sonarr/delete-episode';
+        const body = item.type === 'movie'
+          ? { movieId: item.id }
+          : { seriesId: item.seriesId, seasonNumber: item.seasonNumber, episodeNumber: item.episodeNumber };
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? 'Delete failed');
+        onItemDeleted(item.key);
+        if (data.after && data.after.remainingFiles === 0) onAftermath(data.after);
+      } catch {
+        failed += 1;
+      }
+    }
+    setFailures(failed);
+    setProgress(null);
+    setStatus('idle');
+  }
+
+  return (
+    <span className="flex items-center gap-2">
+      <button
+        onClick={() => (status === 'confirm' ? void run() : setStatus('confirm'))}
+        disabled={status === 'busy'}
+        className={`px-2.5 py-1 rounded-md text-xs font-medium disabled:opacity-60 ${
+          status === 'confirm' ? 'bg-red-600 text-white hover:bg-red-500' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+        }`}
+      >
+        {status === 'busy' && progress
+          ? `Deleting ${progress.done}/${progress.total}…`
+          : status === 'confirm'
+            ? `Really delete all ${items.length}?`
+            : 'Delete all'}
+      </button>
+      {failures > 0 && <span className="text-xs text-red-400">{failures} failed - rows kept</span>}
+    </span>
+  );
+}
+
 function ClearButton({ itemKey, onCleared }: { itemKey: string; onCleared: () => void }) {
   const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -153,7 +218,10 @@ function ClearButton({ itemKey, onCleared }: { itemKey: string; onCleared: () =>
 export default function RecentlyWatchedSection({ onCountChange }: { onCountChange?: (count: number) => void }) {
   const [items, setItems] = useState<RecentlyWatchedItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [aftermath, setAftermath] = useState<DeleteAftermath | null>(null);
+  // A queue, not a single value: Delete all can empty several shows in one
+  // run, and each one deserves its own "that was the last episode" prompt.
+  const [aftermaths, setAftermaths] = useState<DeleteAftermath[]>([]);
+  const pushAftermath = (a: DeleteAftermath) => setAftermaths((prev) => [...prev, a]);
 
   useEffect(() => {
     fetch('/api/recently-watched', { cache: 'no-store' })
@@ -169,13 +237,27 @@ export default function RecentlyWatchedSection({ onCountChange }: { onCountChang
     onCountChange?.(items?.length ?? 0);
   }, [items, onCountChange]);
 
-  if (error || (items && items.length === 0)) return null;
+  // Even with nothing left to list, pending "that was the last episode"
+  // prompts must still render - Delete all empties the list and would
+  // otherwise unmount the modal before anyone saw it.
+  if (error || (items && items.length === 0)) {
+    return <LastEpisodeModal key={aftermaths[0]?.seriesId ?? 'none'} aftermath={aftermaths[0] ?? null} onClose={() => setAftermaths((prev) => prev.slice(1))} />;
+  }
 
   return (
     <div id="section-recently-watched" className="space-y-2">
-      <h2 className="text-sm font-semibold text-zinc-400 uppercase tracking-wider">
-        Recently Watched{items && items.length > 0 ? ` (${items.length})` : ''}
-      </h2>
+      <div className="flex items-center gap-3">
+        <h2 className="text-sm font-semibold text-zinc-400 uppercase tracking-wider">
+          Recently Watched{items && items.length > 0 ? ` (${items.length})` : ''}
+        </h2>
+        {items && items.length > 1 && (
+          <DeleteAllButton
+            items={items}
+            onItemDeleted={(key) => setItems((prev) => (prev ?? []).filter((i) => i.key !== key))}
+            onAftermath={pushAftermath}
+          />
+        )}
+      </div>
       <div className="space-y-2">
         {!items
           ? [1, 2, 3].map((i) => <div key={i} className="h-14 bg-zinc-900 rounded-lg animate-pulse" />)
@@ -243,7 +325,7 @@ export default function RecentlyWatchedSection({ onCountChange }: { onCountChang
                         <RecentlyWatchedDeleteButton
                           item={item}
                           onDeleted={() => setItems((prev) => (prev ?? []).filter((i) => i.key !== item.key))}
-                        onAftermath={setAftermath} />
+                        onAftermath={pushAftermath} />
                       </div>
                     </div>
                   </div>
@@ -251,7 +333,7 @@ export default function RecentlyWatchedSection({ onCountChange }: { onCountChang
               );
             })}
       </div>
-      <LastEpisodeModal key={aftermath?.seriesId ?? 'none'} aftermath={aftermath} onClose={() => setAftermath(null)} />
+      <LastEpisodeModal key={aftermaths[0]?.seriesId ?? 'none'} aftermath={aftermaths[0] ?? null} onClose={() => setAftermaths((prev) => prev.slice(1))} />
     </div>
   );
 }
