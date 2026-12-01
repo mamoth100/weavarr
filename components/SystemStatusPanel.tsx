@@ -28,6 +28,21 @@ interface SystemStatus {
   about: About;
 }
 
+interface ComponentVersion {
+  name: string;
+  installed: string | null;
+  latest: string | null;
+  updateAvailable: boolean | null;
+  error?: string;
+}
+
+function componentState(c: ComponentVersion): { text: string; className: string } {
+  if (c.installed === null) return { text: 'Not reachable', className: 'text-red-400' };
+  if (c.updateAvailable === true) return { text: 'Update available', className: 'text-amber-300' };
+  if (c.updateAvailable === false) return { text: 'Up to date', className: 'text-zinc-400' };
+  return { text: 'Could not check', className: 'text-zinc-500' };
+}
+
 function formatGiB(bytes: number): string {
   return `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
 }
@@ -43,12 +58,19 @@ function formatUptime(seconds: number): string {
 export default function SystemStatusPanel() {
   const [data, setData] = useState<SystemStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // undefined = still asking, null = the lookup itself failed
+  const [components, setComponents] = useState<ComponentVersion[] | null | undefined>(undefined);
 
   useEffect(() => {
     fetch('/api/system-status', { cache: 'no-store' })
       .then((res) => res.json())
       .then(setData)
       .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+    // Asked separately: it waits on every connected app, and the rest of the page should not.
+    fetch('/api/component-versions', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((body) => setComponents(Array.isArray(body?.components) ? body.components : null))
+      .catch(() => setComponents(null));
   }, []);
 
   if (error) return <p className="text-sm text-red-400">Failed to load status: {error}</p>;
@@ -86,7 +108,7 @@ export default function SystemStatusPanel() {
         </div>
       )}
       <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-xs text-zinc-400">
-        <p>Disk space for the app&apos;s data volume and the media disks Radarr/Sonarr report, plus version and runtime details.</p>
+        <p>Disk space for the app&apos;s data volume and the media disks Radarr/Sonarr report, the versions of your connected apps, plus version and runtime details.</p>
       </div>
 
       <section>
@@ -126,6 +148,49 @@ export default function SystemStatusPanel() {
           </div>
         )}
       </section>
+
+      {/* Hidden when nothing is connected; an app that does not answer still gets its row. */}
+      {(components === undefined || components === null || components.length > 0) && (
+        <section>
+          <h2 className="text-sm font-semibold text-zinc-400 uppercase tracking-wider mb-3">Connected Apps</h2>
+          {components === undefined ? (
+            <div className="h-16 bg-zinc-900 rounded-lg animate-pulse" />
+          ) : components === null ? (
+            <p className="text-xs text-zinc-500">Could not load app versions.</p>
+          ) : (
+            <>
+              <div className="bg-zinc-900 rounded-lg ring-1 ring-white/5 divide-y divide-zinc-800/60">
+                <div className="hidden sm:grid grid-cols-[1fr_9rem_9rem_9rem] gap-3 px-4 py-2 text-xs font-semibold text-zinc-500 uppercase tracking-wide">
+                  <span>App</span>
+                  <span>Installed</span>
+                  <span>Latest</span>
+                  <span>Status</span>
+                </div>
+                {components.map((c) => {
+                  const state = componentState(c);
+                  return (
+                    <div key={c.name} className="grid grid-cols-1 sm:grid-cols-[1fr_9rem_9rem_9rem] gap-1 sm:gap-3 px-4 py-3 sm:items-center">
+                      <span className="text-sm font-medium">{c.name}</span>
+                      <span className="text-sm text-zinc-300 break-all">
+                        <span className="sm:hidden text-zinc-500">Installed: </span>
+                        {c.installed ?? 'Unknown'}
+                      </span>
+                      <span className="text-sm text-zinc-300 break-all">
+                        <span className="sm:hidden text-zinc-500">Latest: </span>
+                        {c.latest ?? 'Unknown'}
+                      </span>
+                      <span className={`text-sm font-medium ${state.className}`} title={c.error}>
+                        {state.text}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-zinc-500 mt-2">Latest versions are looked up twice a day. Weavarr only reports them, so update each app the way you installed it.</p>
+            </>
+          )}
+        </section>
+      )}
 
       <section>
         <h2 className="text-sm font-semibold text-zinc-400 uppercase tracking-wider mb-3">About</h2>
