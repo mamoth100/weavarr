@@ -128,27 +128,60 @@ export async function refreshTvLibrary(): Promise<void> {
   await Promise.all(jobs);
 }
 
+// A server that stays down would otherwise write the same line on every page load.
+const DOWN_LOG_INTERVAL_MS = 10 * 60 * 1000;
+const lastDownLog: Record<string, number> = {};
+
+/**
+ * Asks every enabled server and returns what the ones that answered said.
+ * One dead server (a crashed Plex box) must not take Recently Watched, Ready
+ * to Watch and cleanup down with it while the other still answers. Throws
+ * only when every enabled server failed, so a real outage is still an error
+ * and not an empty list.
+ *
+ * Partial answers are safe for cleanup: everything read this way is a watched
+ * signal, so a missing server can only remove reasons to delete, never add one.
+ */
+async function fromEachServer<T>(what: string, plexCall: () => Promise<T>, jellyfinCall: () => Promise<T>): Promise<T[]> {
+  const calls: { server: string; result: Promise<T> }[] = [];
+  if (plexEnabled()) calls.push({ server: 'Plex', result: plexCall() });
+  if (jellyfinEnabled()) calls.push({ server: 'Jellyfin', result: jellyfinCall() });
+
+  const settled = await Promise.allSettled(calls.map((c) => c.result));
+  const answers: T[] = [];
+  let firstError: unknown;
+  settled.forEach((r, i) => {
+    if (r.status === 'fulfilled') {
+      answers.push(r.value);
+      return;
+    }
+    firstError ??= r.reason;
+    const server = calls[i].server;
+    if (Date.now() - (lastDownLog[server] ?? 0) > DOWN_LOG_INTERVAL_MS) {
+      lastDownLog[server] = Date.now();
+      console.warn(`[mediaServer] ${server} did not answer for ${what}, carrying on without it:`, r.reason instanceof Error ? r.reason.message : r.reason);
+    }
+  });
+  if (calls.length > 0 && answers.length === 0) throw firstError;
+  return answers;
+}
+
 export async function getWatchedMovies(): Promise<WatchedMovie[]> {
-  const [p, j] = await Promise.all([
-    plexEnabled() ? plex.getPlexWatchedMovies() : Promise.resolve([]),
-    jellyfinEnabled() ? jellyfin.getJellyfinWatchedMovies() : Promise.resolve([]),
-  ]);
-  return [...p, ...j];
+  return (await fromEachServer('watched movies', plex.getPlexWatchedMovies, jellyfin.getJellyfinWatchedMovies)).flat();
 }
 
 export async function getInProgressMovies(): Promise<InProgressMovie[]> {
-  const [p, j] = await Promise.all([
-    plexEnabled() ? plex.getPlexInProgressMovies() : Promise.resolve([]),
-    jellyfinEnabled() ? jellyfin.getJellyfinInProgressMovies() : Promise.resolve([]),
-  ]);
-  return [...p, ...j];
+  return (await fromEachServer('in-progress movies', plex.getPlexInProgressMovies, jellyfin.getJellyfinInProgressMovies)).flat();
 }
 
 export async function getEpisodeWatchHistory(limit = 30): Promise<WatchedEpisode[]> {
-  const [p, j] = await Promise.all([
-    plexEnabled() ? plex.getPlexEpisodeWatchHistory(limit) : Promise.resolve([]),
-    jellyfinEnabled() ? jellyfin.getJellyfinEpisodeWatchHistory(limit) : Promise.resolve([]),
-  ]);
+  const all = (
+    await fromEachServer(
+      'episode watch history',
+      () => plex.getPlexEpisodeWatchHistory(limit),
+      () => jellyfin.getJellyfinEpisodeWatchHistory(limit)
+    )
+  ).flat();
   // The same episode usually appears from both servers, and the watched
   // sync gives the copy on the second server a fresh timestamp when it
   // relays a mark. Keep one row per episode with the EARLIEST date, which is
@@ -156,7 +189,7 @@ export async function getEpisodeWatchHistory(limit = 30): Promise<WatchedEpisode
   // can differ by a disambiguator between servers ("Kitchen Nightmares"
   // vs "Kitchen Nightmares (US)"), so the key strips that.
   const earliest = new Map<string, WatchedEpisode>();
-  for (const w of [...p, ...j]) {
+  for (const w of all) {
     const key = `${stripDisambiguator(w.showTitle).toLowerCase().trim()}:${w.seasonNumber}:${w.episodeNumber}`;
     const existing = earliest.get(key);
     if (!existing || new Date(w.viewedAt).getTime() < new Date(existing.viewedAt).getTime()) earliest.set(key, w);
@@ -167,17 +200,14 @@ export async function getEpisodeWatchHistory(limit = 30): Promise<WatchedEpisode
 }
 
 export async function getPlayedSessionKeys(limit = 200): Promise<Set<string>> {
-  const [p, j] = await Promise.all([
-    plexEnabled() ? plex.getPlexPlayedSessionKeys(limit) : Promise.resolve(new Set<string>()),
-    jellyfinEnabled() ? jellyfin.getJellyfinPlayedSessionKeys(limit) : Promise.resolve(new Set<string>()),
-  ]);
-  return new Set([...Array.from(p), ...Array.from(j)]);
+  const sets = await fromEachServer(
+    'play sessions',
+    () => plex.getPlexPlayedSessionKeys(limit),
+    () => jellyfin.getJellyfinPlayedSessionKeys(limit)
+  );
+  return new Set(sets.flatMap((s) => Array.from(s)));
 }
 
 export async function getInProgressEpisodes(): Promise<InProgressEpisode[]> {
-  const [p, j] = await Promise.all([
-    plexEnabled() ? plex.getPlexInProgressEpisodes() : Promise.resolve([]),
-    jellyfinEnabled() ? jellyfin.getJellyfinInProgressEpisodes() : Promise.resolve([]),
-  ]);
-  return [...p, ...j];
+  return (await fromEachServer('in-progress episodes', plex.getPlexInProgressEpisodes, jellyfin.getJellyfinInProgressEpisodes)).flat();
 }
