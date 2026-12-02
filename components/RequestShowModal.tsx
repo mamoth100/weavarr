@@ -521,7 +521,7 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
                 <span>
                   Binge Mode
                   <span className="block text-xs text-zinc-500">
-                    Keeps the next few episodes ready as you go, season after season. No season pick needed. You can switch it off later in the Library.
+                    Starts at the first episode and keeps the next few ready as you watch or delete, season after season. You don&apos;t have to tick any seasons as it will automatically download the number of Binge episodes set in Settings &gt; App Config &gt; Binge Mode. You can switch it off later in the Library.
                   </span>
                 </span>
               </label>
