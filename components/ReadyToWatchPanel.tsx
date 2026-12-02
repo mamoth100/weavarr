@@ -6,6 +6,7 @@ import { useInfiniteReveal } from '@/hooks/useInfiniteReveal';
 import { useDismissable } from '@/hooks/useDismissable';
 import RecentlyWatchedSection, { Poster, formatBytes, formatEpisode } from '@/components/RecentlyWatchedSection';
 import ConfirmButton from '@/components/ConfirmButton';
+import Modal from '@/components/Modal';
 import ReplaceFileButton, { ReplaceFileModal } from '@/components/ReplaceFileButton';
 import { buttonClass } from '@/components/buttonClass';
 import LastEpisodeModal, { type DeleteAftermath } from '@/components/LastEpisodeModal';
@@ -286,7 +287,7 @@ function ShowWatchedDropdown({
     try {
       await callMarkWatched({ type: 'tv', title: item.title, episodes });
       setStatus('idle');
-      setOpen(false);
+      setConfirmAll(false);
       for (const e of episodes) onEpisodeWatched(e.seasonNumber, e.episodeNumber);
     } catch (err) {
       setStatus('error');
@@ -295,6 +296,8 @@ function ShowWatchedDropdown({
   }
 
   const unwatchedCount = item.unwatchedEpisodes?.length ?? 0;
+  // All asks first. One slip in a small menu would otherwise mark a whole show watched.
+  const [confirmAll, setConfirmAll] = useState(false);
 
   return (
     <div className="relative" ref={containerRef}>
@@ -310,7 +313,12 @@ function ShowWatchedDropdown({
           {/* Only with more than one episode: with a single one, All and that episode are the same click. */}
           {unwatchedCount > 1 && (
             <button
-              onClick={markAll}
+              onClick={() => {
+                setOpen(false);
+                setError(null);
+                setStatus('idle');
+                setConfirmAll(true);
+              }}
               className="block w-full text-left px-3 py-1.5 text-xs font-semibold text-white border-b border-zinc-700 hover:bg-zinc-700"
             >
               All ({unwatchedCount})
@@ -328,7 +336,39 @@ function ShowWatchedDropdown({
           ))}
         </div>
       )}
-      {error && <p className="text-xs text-red-400 mt-1">{error}</p>}
+      {error && !confirmAll && <p className="text-xs text-red-400 mt-1">{error}</p>}
+      <Modal
+        open={confirmAll}
+        onClose={() => {
+          if (status !== 'loading') setConfirmAll(false);
+        }}
+        title="Mark all watched?"
+        footer={
+          <>
+            <button
+              onClick={() => setConfirmAll(false)}
+              disabled={status === 'loading'}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-zinc-800 text-zinc-300 hover:bg-zinc-700 disabled:opacity-60"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={markAll}
+              disabled={status === 'loading'}
+              className="px-4 py-2 rounded-lg text-sm font-semibold bg-amber-500 text-black hover:bg-amber-400 disabled:opacity-60"
+            >
+              {status === 'loading' ? 'Marking…' : `Mark ${unwatchedCount} watched`}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-zinc-300">
+            This marks all {unwatchedCount} unwatched episodes of &quot;{item.title}&quot; as watched on your media server.
+          </p>
+          {error && <p className="text-sm text-red-400">{error}</p>}
+        </div>
+      </Modal>
     </div>
   );
 }
