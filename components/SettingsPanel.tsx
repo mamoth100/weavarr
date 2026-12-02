@@ -59,6 +59,12 @@ const INLINE_NUMBER_PAIRS: Record<string, { countKey: string; unit: string; plac
 };
 const INLINE_NUMBER_KEYS = new Set(Object.values(INLINE_NUMBER_PAIRS).map((p) => p.countKey));
 
+/** Switches that only mean something while another switch is on. Their row greys out and stops taking clicks while that one is off. The saved value stays put and shows again when it comes back on. */
+const DEPENDS_ON: Record<string, string> = {
+  ENABLE_AUTO_CLEANUP_MARKED: 'ENABLE_AUTO_CLEANUP',
+  AUTO_CLEANUP_NOTIFY: 'ENABLE_AUTO_CLEANUP',
+};
+
 /** The one "?" tooltip - group headers and individual field rows both use it. Click to open, outside-click/Escape to close. */
 function InfoTooltip({ ariaLabel, text, linkLabel, linkHref }: { ariaLabel: string; text: string; linkLabel?: string; linkHref?: string }) {
   const [open, setOpen] = useState(false);
@@ -968,10 +974,14 @@ export default function SettingsPanel({ sections }: { sections?: string[] } = {}
                       <div className="bg-zinc-900 rounded-lg ring-1 ring-white/5 divide-y divide-zinc-800">
                         {settings
                           .filter((s) => s.group === group && !INLINE_NUMBER_KEYS.has(s.key))
-                          .map((s) => (
+                          .map((s) => {
+                            // Follows the unsaved edit too, so the rows grey out the moment the switch is flipped.
+                            const parent = DEPENDS_ON[s.key] ? settings.find((f) => f.key === DEPENDS_ON[s.key]) : undefined;
+                            const parentOff = parent !== undefined && (edits[parent.key] ?? parent.value ?? parent.defaultValue ?? 'false') !== 'true';
+                            return (
                             <div key={s.key} className="p-3 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:gap-3">
                               <div className="sm:w-52 flex-shrink-0">
-                                <p className="text-sm font-medium">{s.label}</p>
+                                <p className={`text-sm font-medium ${parentOff ? 'text-zinc-600' : ''}`}>{s.label}</p>
                               </div>
                               {INLINE_NUMBER_PAIRS[s.key] ? (
                                 (() => {
@@ -1012,6 +1022,7 @@ export default function SettingsPanel({ sections }: { sections?: string[] } = {}
                                   <Toggle
                                     checked={(edits[s.key] ?? s.value ?? s.defaultValue ?? 'false') === 'true'}
                                     onChange={(next) => setEdits((prev) => ({ ...prev, [s.key]: String(next) }))}
+                                    disabled={parentOff}
                                     ariaLabel={s.label}
                                   />
                                 </div>
@@ -1117,7 +1128,8 @@ export default function SettingsPanel({ sections }: { sections?: string[] } = {}
                                 </span>
                               )}
                             </div>
-                          ))}
+                            );
+                          })}
                       </div>
                     </div>
                   );
