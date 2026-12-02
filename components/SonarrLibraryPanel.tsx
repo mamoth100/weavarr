@@ -45,7 +45,11 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function DeleteButton({ seriesId }: { seriesId: number }) {
+// How long a deleted row keeps showing "Deleted" before it leaves the list.
+// Long enough to read, short enough that the list does not look stale.
+const DELETED_ROW_MS = 2000;
+
+function DeleteButton({ seriesId, onDeleted }: { seriesId: number; onDeleted: () => void }) {
   const [done, setDone] = useState(false);
 
   if (done) {
@@ -60,6 +64,7 @@ function DeleteButton({ seriesId }: { seriesId: number }) {
       onSuccess={() => {
         invalidateLibraryStatus();
         setDone(true);
+        setTimeout(onDeleted, DELETED_ROW_MS);
       }}
       action={async () => {
         const res = await fetch('/api/sonarr/delete', {
@@ -276,7 +281,7 @@ export default function SonarrLibraryPanel() {
                     Protected
                   </span>
                 ) : (
-                  <DeleteButton seriesId={show.id} />
+                  <DeleteButton seriesId={show.id} onDeleted={() => setSeries((prev) => (prev ?? []).filter((s) => s.id !== show.id))} />
                 )}
               </div>
             </div>

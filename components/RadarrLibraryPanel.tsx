@@ -19,7 +19,11 @@ interface RadarrMovie {
   posterPath: string | null;
 }
 
-function DeleteButton({ movieId }: { movieId: number }) {
+// How long a deleted row keeps showing "Deleted" before it leaves the list.
+// Long enough to read, short enough that the list does not look stale.
+const DELETED_ROW_MS = 2000;
+
+function DeleteButton({ movieId, onDeleted }: { movieId: number; onDeleted: () => void }) {
   const [done, setDone] = useState(false);
 
   if (done) {
@@ -34,6 +38,7 @@ function DeleteButton({ movieId }: { movieId: number }) {
       onSuccess={() => {
         invalidateLibraryStatus();
         setDone(true);
+        setTimeout(onDeleted, DELETED_ROW_MS);
       }}
       action={async () => {
         const res = await fetch('/api/radarr/delete', {
@@ -123,7 +128,7 @@ export default function RadarrLibraryPanel() {
                 </p>
               </div>
             </Link>
-            <DeleteButton movieId={movie.id} />
+            <DeleteButton movieId={movie.id} onDeleted={() => setMovies((prev) => (prev ?? []).filter((m) => m.id !== movie.id))} />
           </div>
         ))}
       </div>
