@@ -154,6 +154,34 @@ function ShowDeleteDropdown({
     }
   }
 
+  const episodeCount = item.unwatchedEpisodes?.length ?? 0;
+  // Delete all asks in a box first. One slip in a small menu would otherwise wipe every episode listed.
+  const [confirmAll, setConfirmAll] = useState(false);
+
+  /** Every listed episode in one request, so Sonarr and the media server are asked once and not once per episode. */
+  async function deleteAll() {
+    const episodes = (item.unwatchedEpisodes ?? []).map((e) => ({ seasonNumber: e.seasonNumber, episodeNumber: e.episodeNumber }));
+    if (episodes.length === 0) return;
+    setStatus('loading');
+    setError(null);
+    try {
+      const res = await fetch('/api/sonarr/delete-episodes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seriesId: item.id, episodes }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? 'Delete failed');
+      setStatus('idle');
+      setConfirmAll(false);
+      for (const e of episodes) onEpisodeDeleted(e.seasonNumber, e.episodeNumber);
+      if (data.after && data.after.remainingFiles === 0) onAftermath(data.after);
+    } catch (err) {
+      setStatus('error');
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   return (
     <div className="relative" ref={containerRef}>
       <button
@@ -165,6 +193,21 @@ function ShowDeleteDropdown({
       </button>
       {open && (
         <div className="absolute left-0 sm:left-auto sm:right-0 mt-1 z-10 min-w-[160px] max-h-56 overflow-y-auto bg-zinc-800 border border-zinc-700 rounded-lg shadow-lg">
+          {/* Only with more than one episode: with a single one, Delete all and that episode are the same click. */}
+          {episodeCount > 1 && (
+            <button
+              onClick={() => {
+                setOpen(false);
+                setConfirming(null);
+                setError(null);
+                setStatus('idle');
+                setConfirmAll(true);
+              }}
+              className="block w-full text-left px-3 py-1.5 text-xs font-semibold text-red-400 border-b border-zinc-700 hover:bg-zinc-700"
+            >
+              Delete all ({episodeCount})
+            </button>
+          )}
           {(item.unwatchedEpisodes ?? []).map((e) => {
             const isConfirming = confirming?.seasonNumber === e.seasonNumber && confirming?.episodeNumber === e.episodeNumber;
             if (isConfirming) {
@@ -194,7 +237,39 @@ function ShowDeleteDropdown({
           })}
         </div>
       )}
-      {error && <p className="text-xs text-red-400 mt-1">{error}</p>}
+      {error && !confirmAll && <p className="text-xs text-red-400 mt-1">{error}</p>}
+      <Modal
+        open={confirmAll}
+        onClose={() => {
+          if (status !== 'loading') setConfirmAll(false);
+        }}
+        title="Delete all episodes?"
+        footer={
+          <>
+            <button
+              onClick={() => setConfirmAll(false)}
+              disabled={status === 'loading'}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-zinc-800 text-zinc-300 hover:bg-zinc-700 disabled:opacity-60"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={deleteAll}
+              disabled={status === 'loading'}
+              className="px-4 py-2 rounded-lg text-sm font-semibold bg-red-600 text-white hover:bg-red-500 disabled:opacity-60"
+            >
+              {status === 'loading' ? 'Deleting…' : `Delete ${episodeCount} episodes`}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-zinc-300">
+            This deletes all {episodeCount} unwatched episodes of &quot;{item.title}&quot; from disk. It cannot be undone.
+          </p>
+          {error && <p className="text-sm text-red-400">{error}</p>}
+        </div>
+      </Modal>
     </div>
   );
 }

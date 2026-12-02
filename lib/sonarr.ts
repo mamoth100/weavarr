@@ -866,6 +866,20 @@ export async function deleteSonarrSeasonFiles(seriesId: number, seasonNumber: nu
   await deleteEpisodeFilesBulk(entries);
 }
 
+/** Delete the files of a chosen set of episodes in one Sonarr call. Returns how many files went; episodes with no file are skipped. */
+export async function deleteSonarrEpisodeFiles(
+  seriesId: number,
+  episodes: { seasonNumber: number; episodeNumber: number }[]
+): Promise<number> {
+  if (!SONARR_URL || !SONARR_KEY) throw new Error('Sonarr is not configured');
+  await assertSeriesDeletable(seriesId);
+  const info = await getSonarrEpisodeFileInfoMap(seriesId);
+  const entries = episodes
+    .map((e) => info.get(`${e.seasonNumber}:${e.episodeNumber}`))
+    .filter((v): v is SonarrEpisodeFileInfo => v !== undefined);
+  return deleteEpisodeFilesBulk(entries);
+}
+
 export interface MissingAiredEpisode {
   episodeId: number;
   seriesId: number;
