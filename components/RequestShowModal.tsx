@@ -49,6 +49,8 @@ interface AirInfo {
   firstAirDate: string | null;
   nextEpisodeAirDate: string | null;
   isAnime: boolean;
+  /** The show is over, so there are no future episodes to grab. */
+  ended: boolean;
 }
 
 /**
@@ -72,7 +74,7 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
     fetch(`/api/tmdb/seasons?id=${tmdbId}`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
-        setAirInfo({ firstAirDate: data.firstAirDate ?? null, nextEpisodeAirDate: data.nextEpisodeAirDate ?? null, isAnime: data.isAnime === true });
+        setAirInfo({ firstAirDate: data.firstAirDate ?? null, nextEpisodeAirDate: data.nextEpisodeAirDate ?? null, isAnime: data.isAnime === true, ended: data.ended === true });
         setFetchedSeasons(((data.seasons ?? []) as TmdbSeason[]).filter((s) => s.season_number >= 0 && s.episode_count > 0));
       })
       .catch(() => setFetchedSeasons([]));
@@ -445,18 +447,33 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
             {/* Above the season list on purpose - below a long scrollable
                 list it was invisible enough that its existence got reported
                 as a missing feature. */}
-            <label className="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer select-none touch:py-1">
-              <input
-                type="checkbox"
-                checked={monitorFuture}
-                onChange={(e) => {
-                  setTouched(true);
-                  setMonitorFuture(e.target.checked);
-                }}
-                className="accent-amber-400 touch:w-5 touch:h-5"
-              />
-              Also grab future episodes as they air
-            </label>
+            {(() => {
+              // An ended show has nothing coming, so the box is greyed out
+              // with the reason under it. One that is already ticked (a show
+              // in the library that was set to grab future episodes before
+              // it ended) stays clickable so it can still be unticked.
+              const futureOff = airInfo?.ended === true && !monitorFuture;
+              return (
+                <label className={`flex items-start gap-2 text-sm select-none touch:py-1 ${futureOff ? 'text-zinc-600 cursor-not-allowed' : 'text-zinc-300 cursor-pointer'}`}>
+                  <input
+                    type="checkbox"
+                    checked={monitorFuture}
+                    disabled={futureOff}
+                    onChange={(e) => {
+                      setTouched(true);
+                      setMonitorFuture(e.target.checked);
+                    }}
+                    className="accent-amber-400 touch:w-5 touch:h-5 mt-0.5 disabled:opacity-40"
+                  />
+                  <span>
+                    Also grab future episodes as they air
+                    {airInfo?.ended === true && (
+                      <span className="block text-xs text-zinc-500">This show has ended, so there are no future episodes to grab.</span>
+                    )}
+                  </span>
+                </label>
+              );
+            })()}
             <label className="flex items-start gap-2 text-sm text-zinc-300 cursor-pointer select-none touch:py-1">
               <input
                 type="checkbox"

@@ -354,6 +354,8 @@ export interface TvSeasonsResult {
   nextEpisodeAirDate: string | null;
   /** Animation genre + Japanese origin - unlocks the Subbed/Dubbed audio choice in the request modal. */
   isAnime: boolean;
+  /** TMDB lists the show as Ended or Canceled, so no future episodes are coming. */
+  ended: boolean;
 }
 
 export async function getTvSeasons(id: number): Promise<TvSeasonsResult> {
@@ -375,6 +377,7 @@ export async function getTvSeasons(id: number): Promise<TvSeasonsResult> {
     isAnime:
       ((data.genres ?? []) as { id?: number }[]).some((g) => g.id === 16) &&
       (data.original_language === 'ja' || ((data.origin_country ?? []) as string[]).includes('JP')),
+    ended: data.status === 'Ended' || data.status === 'Canceled',
   };
 }
 
