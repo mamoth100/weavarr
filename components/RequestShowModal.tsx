@@ -481,24 +481,40 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
                 </label>
               );
             })()}
-            <label className="flex items-start gap-2 text-sm text-zinc-300 cursor-pointer select-none touch:py-1">
-              <input
-                type="checkbox"
-                checked={unaired}
-                onChange={(e) => {
-                  setTouched(true);
-                  setUnaired(e.target.checked);
-                }}
-                className="accent-amber-400 shrink-0 touch:w-5 touch:h-5 mt-0.5"
-              />
-              <span>
-                Get unaired episodes
-                <span className="block text-xs text-zinc-500">
-                  Every episode already on the schedule that hasn&apos;t aired yet, in any season. No season pick needed.
-                  {airInfo?.nextEpisodeAirDate ? ` Next one airs ${formatAirDate(airInfo.nextEpisodeAirDate)}.` : ''}
-                </span>
-              </span>
-            </label>
+            {(() => {
+              // Same as the box above: an ended show has nothing left on the
+              // schedule, so this is greyed out with the reason in place of
+              // the usual description. If TMDB still lists a next episode the
+              // box stays live, whatever the status says.
+              const unairedOff = airInfo?.ended === true && !airInfo.nextEpisodeAirDate;
+              return (
+                <label className={`flex items-start gap-2 text-sm select-none touch:py-1 ${unairedOff ? 'text-zinc-600 cursor-not-allowed' : 'text-zinc-300 cursor-pointer'}`}>
+                  <input
+                    type="checkbox"
+                    checked={unaired && !unairedOff}
+                    disabled={unairedOff}
+                    onChange={(e) => {
+                      setTouched(true);
+                      setUnaired(e.target.checked);
+                    }}
+                    className="accent-amber-400 shrink-0 touch:w-5 touch:h-5 mt-0.5 disabled:opacity-40"
+                  />
+                  <span>
+                    Get unaired episodes
+                    <span className="block text-xs text-zinc-500">
+                      {unairedOff ? (
+                        'This show has ended, so there are no unaired episodes to get.'
+                      ) : (
+                        <>
+                          Every episode already on the schedule that hasn&apos;t aired yet, in any season. No season pick needed.
+                          {airInfo?.nextEpisodeAirDate ? ` Next one airs ${formatAirDate(airInfo.nextEpisodeAirDate)}.` : ''}
+                        </>
+                      )}
+                    </span>
+                  </span>
+                </label>
+              );
+            })()}
             {!owned && (
               <label className="flex items-start gap-2 text-sm text-zinc-300 cursor-pointer select-none touch:py-1">
                 <input
