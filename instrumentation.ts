@@ -88,6 +88,23 @@ export async function register() {
       });
     }
 
+    // On unless switched off: one notification when a connected app has a
+    // newer version out. Always scheduled because the switch is read off disk
+    // on every run, so turning it off in Settings applies without a restart.
+    {
+      const { checkAppUpdatesAndAlert, appUpdateAlertsEnabled } = await import('./lib/appUpdateAlert');
+      await registerJob({
+        name: 'appUpdateAlert',
+        label: 'Connected app update check',
+        description: 'Compares the version of each connected app with its newest release and notifies once per new version.',
+        everyMs: 6 * HOUR,
+        enabled: true,
+        enabledNow: appUpdateAlertsEnabled,
+        enableHint: 'Turn on Connected App Update Alerts under Settings > App Config.',
+        run: checkAppUpdatesAndAlert,
+      });
+    }
+
     // Opt-in auto-acquisition: watch the plex.tv account watchlist and add new
     // items to Radarr/Sonarr. Off by default on purpose.
     {
