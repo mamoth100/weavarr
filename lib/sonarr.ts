@@ -84,7 +84,7 @@ export async function addSeriesToSonarr({
   const series = await lookupSonarrSeriesForAdd(imdbId ?? null, title, tmdbId ?? null);
   if (!series) throw new Error('No matching series found in Sonarr');
 
-  if (series.id) return { alreadyAdded: true };
+  if (series.id) return { alreadyAdded: true, seriesId: series.id as number };
 
   // Resolved BEFORE the profile list fetch below so a just-created anime
   // profile is in that list.
@@ -210,7 +210,7 @@ export async function addSeriesToSonarr({
     console.error('[requestLedger] failed to record show request:', err instanceof Error ? err.message : err);
   }
 
-  return { alreadyAdded: false, pendingPicks: !picksApplied };
+  return { alreadyAdded: false, pendingPicks: !picksApplied, seriesId: typeof added?.id === 'number' ? (added.id as number) : null };
 }
 
 export interface SonarrQueueItem {
@@ -621,6 +621,8 @@ export interface SonarrEpisode {
   episodeNumber: number;
   title: string;
   hasFile: boolean;
+  /** Whether Sonarr is set to get this episode. Missing and monitored means something already asked for it. */
+  monitored: boolean;
   sizeOnDisk: number;
   /** null when Sonarr has no air date yet (TBA) - only aired episodes are worth searching for. */
   airDateUtc: string | null;
@@ -655,6 +657,7 @@ export async function getSonarrSeriesEpisodes(seriesId: number): Promise<SonarrE
         episodeNumber: e.episodeNumber as number,
         title: (e.title as string) ?? `Episode ${e.episodeNumber as number}`,
         hasFile: Boolean(e.hasFile),
+        monitored: Boolean(e.monitored),
         sizeOnDisk: (file?.size as number) ?? 0,
         airDateUtc: (e.airDateUtc as string) ?? null,
         episodeFileId: (file?.id as number) ?? null,

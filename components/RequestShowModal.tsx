@@ -156,6 +156,9 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
   // Separate from monitorFuture, which is about seasons that don't exist
   // yet. Combines freely with season and episode picks.
   const [unaired, setUnaired] = useState(false);
+  // New adds only: turn Binge Mode on for the show as it is added. Off unless
+  // ticked. A show already in the library has the switch on its Library row.
+  const [bingeMode, setBingeMode] = useState(false);
   const [touched, setTouched] = useState(false);
 
   // Default for NEW shows: latest season preselected (existing behavior).
@@ -237,6 +240,7 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
       setEpisodePicks(new Set());
       setExpanded(new Set());
       setUnaired(false);
+      setBingeMode(false);
       setTouched(false);
       setError(null);
       setHighestQuality(false);
@@ -316,7 +320,7 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
   }
 
   const futureChanged = owned && sonarrState !== null && monitorFuture !== sonarrState.monitorFuture;
-  const nothingSelected = fullSeasons.size === 0 && episodePicks.size === 0 && !unaired && !(owned ? futureChanged : monitorFuture);
+  const nothingSelected = fullSeasons.size === 0 && episodePicks.size === 0 && !unaired && !(owned ? futureChanged : monitorFuture || bingeMode);
 
   function handleSubmitClick() {
     if (warnThreshold && totalSelected >= warnThreshold && !acknowledged) {
@@ -358,6 +362,7 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
               episodePicks: picks,
               unaired,
               monitorFuture,
+              bingeMode,
               // An audio pick resolves to its own profile server-side, so the
               // manual quality choices only apply without one.
               anime: isAnime,
@@ -470,6 +475,29 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
                 </span>
               </span>
             </label>
+            {!owned && (
+              <label className="flex items-start gap-2 text-sm text-zinc-300 cursor-pointer select-none touch:py-1">
+                <input
+                  type="checkbox"
+                  checked={bingeMode}
+                  onChange={(e) => {
+                    // The latest season is ticked by default on a new add. A
+                    // binge starts at the beginning, so that default is
+                    // cleared unless a season was picked by hand already.
+                    if (e.target.checked && !touched) setFullSeasons(new Set());
+                    setTouched(true);
+                    setBingeMode(e.target.checked);
+                  }}
+                  className="accent-amber-400 touch:w-5 touch:h-5 mt-0.5"
+                />
+                <span>
+                  Binge Mode
+                  <span className="block text-xs text-zinc-500">
+                    Keeps the next few episodes ready as you go, season after season. No season pick needed. You can switch it off later in the Library.
+                  </span>
+                </span>
+              </label>
+            )}
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Seasons</h4>
               {owned && <span className="text-xs text-zinc-500">already-downloaded items are locked</span>}

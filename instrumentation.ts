@@ -160,6 +160,22 @@ export async function register() {
       });
     }
 
+    // Per-show switch, set in the Library or on the add modal. Always
+    // scheduled: a run with no show switched on is one small file read.
+    {
+      const { runBingeMode, anyBingeShows } = await import('./lib/bingeMode');
+      await registerJob({
+        name: 'bingeMode',
+        label: 'Binge Mode',
+        description: 'Keeps the next few episodes ready for every show that has Binge Mode on, as episodes get watched or deleted.',
+        everyMs: 5 * MINUTE,
+        enabled: true,
+        enabledNow: anyBingeShows,
+        enableHint: 'Turn on Binge Mode for a show in the Library.',
+        run: runBingeMode,
+      });
+    }
+
     // Always-on maintenance: clear queue debris - downloads marked completed
     // that never imported (second-grab duplicates, cleaned-up folders). The
     // arrs retry and error on these forever; nobody wants an alert, they want

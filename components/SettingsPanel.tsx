@@ -606,6 +606,7 @@ const GROUP_TO_SECTION: Record<string, string> = {
   Network: 'App Config',
   'App Behavior': 'App Config',
   'Auto-Delete': 'App Config',
+  'Binge Mode': 'App Config',
 };
 
 // Backup gets its own top-level tab in SettingsLayout.tsx (BackupPanel.tsx),

@@ -74,6 +74,63 @@ function DeleteButton({ seriesId }: { seriesId: number }) {
   );
 }
 
+/**
+ * The per-show Binge Mode switch. Lit while it is on. Turning it on answers
+ * with the episodes it went to get, shown next to the switch until the page
+ * is left, so the click visibly did something.
+ */
+function BingeToggle({ seriesId, on, ahead, onChange }: { seriesId: number; on: boolean; ahead: number | null; onChange: (on: boolean) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  async function toggle() {
+    setBusy(true);
+    setFailed(null);
+    setNote(null);
+    try {
+      const res = await fetch('/api/binge-mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seriesId, enabled: !on }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? 'Binge Mode failed');
+      onChange(Boolean(data.enabled));
+      if (data.enabled) {
+        const queued: string[] = Array.isArray(data.queued) ? data.queued : [];
+        setNote(queued.length === 0 ? 'Next episodes are already here' : `Getting ${queued.length === 1 ? queued[0] : `${queued[0]} to ${queued[queued.length - 1]}`}`);
+      }
+    } catch (err) {
+      setFailed(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const keeps = ahead ? `the next ${ahead} episodes` : 'the next few episodes';
+  return (
+    <>
+      {note && <span className="text-xs text-amber-400">{note}</span>}
+      <button
+        onClick={toggle}
+        disabled={busy}
+        aria-pressed={on}
+        title={failed ?? (on ? `Binge Mode is on. Weavarr keeps ${keeps} of this show ready. Click to turn it off.` : `Binge Mode keeps ${keeps} of this show ready as you go. Click to turn it on.`)}
+        className={
+          failed
+            ? buttonClass({ error: true })
+            : on
+              ? 'px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-60 bg-amber-500 text-black hover:bg-amber-400'
+              : buttonClass({ tone: 'primary' })
+        }
+      >
+        {busy ? 'Working…' : failed ? 'Failed - retry' : on ? 'Binge Mode on' : 'Binge Mode'}
+      </button>
+    </>
+  );
+}
+
 export default function SonarrLibraryPanel() {
   const [series, setSeries] = useState<SonarrSeries[] | null>(null);
   // Live queue state per show, so a show mid-download reads as downloading
@@ -82,6 +139,20 @@ export default function SonarrLibraryPanel() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<number | null>(null);
+  // Which shows have Binge Mode on, and how many episodes it keeps ahead.
+  // Loaded on its own so a failure here never blocks the library itself.
+  const [bingeShows, setBingeShows] = useState<Set<number>>(new Set());
+  const [bingeAhead, setBingeAhead] = useState<number | null>(null);
+
+  useEffect(() => {
+    fetch('/api/binge-mode', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data.shows)) setBingeShows(new Set(data.shows as number[]));
+        if (typeof data.ahead === 'number') setBingeAhead(data.ahead);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     fetch('/api/sonarr/series', { cache: 'no-store' })
@@ -182,6 +253,21 @@ export default function SonarrLibraryPanel() {
                   </Link>
                 )}
                 <StatusBadge status={show.status} />
+                {!show.protected && (
+                  <BingeToggle
+                    seriesId={show.id}
+                    on={bingeShows.has(show.id)}
+                    ahead={bingeAhead}
+                    onChange={(on) =>
+                      setBingeShows((prev) => {
+                        const next = new Set(prev);
+                        if (on) next.add(show.id);
+                        else next.delete(show.id);
+                        return next;
+                      })
+                    }
+                  />
+                )}
                 {show.protected ? (
                   <span
                     title="On the Cleanup Excluded Shows list - deletes through Weavarr are blocked to protect these files."
