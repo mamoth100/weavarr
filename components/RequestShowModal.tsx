@@ -163,13 +163,9 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
   const [bingeMode, setBingeMode] = useState(false);
   const [touched, setTouched] = useState(false);
 
-  // Default for NEW shows: latest season preselected (existing behavior).
-  // Owned shows start with nothing selected - selections are additions.
-  const latestSeason = seasons.reduce((max, s) => (s.season_number > max ? s.season_number : max), 0);
-  useEffect(() => {
-    if (touched || statePending || owned || latestSeason === 0) return;
-    setFullSeasons(new Set([latestSeason]));
-  }, [latestSeason, touched, statePending, owned]);
+  // Nothing is ticked to begin with, for a new show or one already in the
+  // library. The latest season used to be pre-ticked on a new add, which
+  // queued a whole season nobody had asked for.
 
   // --- anime audio (new adds only) ---
   // Subbed is the default the moment TMDB says this is anime; 'dub' waits
@@ -414,7 +410,7 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
           <button
             onClick={handleSubmitClick}
             disabled={submitting || nothingSelected || pending}
-            title={nothingSelected ? 'Pick seasons or episodes, tick unaired episodes, or change the future-seasons setting' : undefined}
+            title={nothingSelected ? owned ? 'Pick seasons or episodes, tick unaired episodes, or change the future-seasons setting' : 'Pick seasons or episodes, or tick future episodes, unaired episodes or Binge Mode' : undefined}
             className="px-4 py-2 rounded-lg text-sm font-semibold bg-amber-500 text-black hover:bg-amber-400 disabled:opacity-40"
           >
             {submitting ? 'Working…' : owned ? 'Update Show' : 'Add Show'}
@@ -509,10 +505,6 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
                   type="checkbox"
                   checked={bingeMode}
                   onChange={(e) => {
-                    // The latest season is ticked by default on a new add. A
-                    // binge starts at the beginning, so that default is
-                    // cleared unless a season was picked by hand already.
-                    if (e.target.checked && !touched) setFullSeasons(new Set());
                     setTouched(true);
                     setBingeMode(e.target.checked);
                   }}
