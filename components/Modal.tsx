@@ -102,7 +102,8 @@ export default function Modal({ open, onClose, title, children, footer, wide = f
         <div className="px-5 pt-5 pb-3">
           <h3 className="text-base font-semibold text-white">{title}</h3>
         </div>
-        <div className="px-5 pb-4 overflow-y-auto flex-1 min-h-0">{children}</div>
+        {/* A thin dark scrollbar, not the bright default one. overscroll-contain keeps a swipe at the end of the sheet from dragging the page behind it. */}
+        <div className="px-5 pb-4 overflow-y-auto overscroll-contain flex-1 min-h-0 [scrollbar-width:thin] [scrollbar-color:#52525b_transparent]">{children}</div>
         {footer && <div className="px-5 py-4 border-t border-zinc-800 flex items-center justify-end gap-3">{footer}</div>}
       </div>
     </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Modal from '@/components/Modal';
 import type { TmdbSeason } from '@/types';
 import { refreshDownloadProgressSoon } from '@/hooks/useDownloadProgress';
@@ -196,6 +196,10 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [error]);
 
   // --- big-add warning ---
   // Threshold comes from Settings (EPISODE_WARN_COUNT, 0 = off), fetched per
@@ -419,6 +423,13 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
       }
     >
       <div className="space-y-4">
+        {/* First in the sheet and scrolled into view: under a long season list nobody would see it. */}
+        {error && (
+          <div ref={errorRef} className="rounded-lg bg-red-500/10 ring-1 ring-red-500/30 px-3 py-2 text-sm">
+            <p className="font-medium text-red-300">{owned ? "Couldn't update the show" : "Couldn't add the show"}</p>
+            <p className="text-red-300/80 mt-0.5">{error}</p>
+          </div>
+        )}
         {nothingAired && (
           <div className="rounded-lg bg-amber-500/10 ring-1 ring-amber-500/30 px-3 py-2 text-sm text-amber-300">
             This show hasn&apos;t premiered yet, so no episodes have aired.{' '}
@@ -463,7 +474,7 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
                       setTouched(true);
                       setMonitorFuture(e.target.checked);
                     }}
-                    className="accent-amber-400 touch:w-5 touch:h-5 mt-0.5 disabled:opacity-40"
+                    className="accent-amber-400 shrink-0 touch:w-5 touch:h-5 mt-0.5 disabled:opacity-40"
                   />
                   <span>
                     Also grab future episodes as they air
@@ -482,7 +493,7 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
                   setTouched(true);
                   setUnaired(e.target.checked);
                 }}
-                className="accent-amber-400 touch:w-5 touch:h-5 mt-0.5"
+                className="accent-amber-400 shrink-0 touch:w-5 touch:h-5 mt-0.5"
               />
               <span>
                 Get unaired episodes
@@ -505,7 +516,7 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
                     setTouched(true);
                     setBingeMode(e.target.checked);
                   }}
-                  className="accent-amber-400 touch:w-5 touch:h-5 mt-0.5"
+                  className="accent-amber-400 shrink-0 touch:w-5 touch:h-5 mt-0.5"
                 />
                 <span>
                   Binge Mode
@@ -515,11 +526,86 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
                 </span>
               </label>
             )}
+          </div>
+        )}
+
+        {/* Audio and Quality sit above the season list on purpose. The list
+            is the only part with no fixed length, so it goes last and the
+            whole sheet scrolls as one. It used to scroll inside its own box,
+            a scrollbar inside a scrollbar, with Quality hidden under it. */}
+        {!owned && !pending && isAnime && (
+          <div className="space-y-2">
+            <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Audio</h4>
+            <select
+              value={animeAudio}
+              onChange={(e) => setAnimeAudio(e.target.value as '' | 'sub' | 'dub')}
+              aria-label="Anime audio preference"
+              className="w-full px-2 py-1.5 rounded-lg text-sm bg-zinc-800 text-zinc-300 border border-zinc-700"
+            >
+              <option value="sub">Subbed (original audio)</option>
+              <option value="dub">Dubbed (English audio)</option>
+              <option value="">No preference (use Quality below)</option>
+            </select>
+            {animeAudio === 'dub' && (
+              <p className="text-xs text-zinc-500">
+                Episodes wait for a dubbed or dual audio release instead of grabbing a sub-only one.
+              </p>
+            )}
+            {animeAudio === 'sub' && (
+              <p className="text-xs text-zinc-500">Dub-only releases are skipped. Dual audio still counts, it carries the original track.</p>
+            )}
+          </div>
+        )}
+
+        {!owned && !pending && (
+          <div className="space-y-2">
+            <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+              Quality
+              {isAnime && animeAudio && <span className="ml-2 normal-case font-normal text-zinc-500">handled by the audio choice above</span>}
+            </h4>
+            <label
+              className={`flex items-center gap-2 text-sm select-none ${
+                profileOverride || !highestConfigured || (isAnime && animeAudio) ? 'text-zinc-600' : 'text-zinc-300 cursor-pointer'
+              }`}
+              title={!highestConfigured ? 'Set a Highest Quality Profile in Settings to use this' : undefined}
+            >
+              <input
+                type="checkbox"
+                checked={highestQuality && highestConfigured && !(isAnime && animeAudio)}
+                onChange={(e) => setHighestQuality(e.target.checked)}
+                disabled={Boolean(profileOverride) || !highestConfigured || Boolean(isAnime && animeAudio)}
+                className="accent-amber-400"
+              />
+              Download highest quality
+            </label>
+            {profilesError ? (
+              <p className="text-xs text-red-400">{profilesError}</p>
+            ) : (
+              <select
+                value={isAnime && animeAudio ? '' : profileOverride}
+                onChange={(e) => setProfileOverride(e.target.value)}
+                disabled={profiles === null || Boolean(isAnime && animeAudio)}
+                aria-label="Override quality profile for this request"
+                className="w-full px-2 py-1.5 rounded-lg text-sm bg-zinc-800 text-zinc-300 border border-zinc-700 disabled:opacity-60"
+              >
+                <option value="">{profiles === null ? 'Loading profiles…' : 'Default profile'}</option>
+                {profiles?.map((p) => (
+                  <option key={p.id} value={p.name}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
+
+        {!pending && seasons.length > 0 && (
+          <div className="space-y-2">
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Seasons</h4>
               {owned && <span className="text-xs text-zinc-500">already-downloaded items are locked</span>}
             </div>
-            <div className="rounded-lg ring-1 ring-white/5 divide-y divide-zinc-800/60 max-h-72 overflow-y-auto">
+            <div className="rounded-lg ring-1 ring-white/5 divide-y divide-zinc-800/60">
               {(() => {
                 const selectable = seasons.filter((s) => !isSeasonFullyOwned(s)).map((s) => s.season_number);
                 const allChecked = selectable.length > 0 && selectable.every((n) => fullSeasons.has(n));
@@ -629,79 +715,6 @@ export default function RequestShowModal({ open, onClose, title, imdbId, seasons
                 );
               })}
             </div>
-          </div>
-        )}
-
-        {!owned && !pending && isAnime && (
-          <div className="space-y-2">
-            <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Audio</h4>
-            <select
-              value={animeAudio}
-              onChange={(e) => setAnimeAudio(e.target.value as '' | 'sub' | 'dub')}
-              aria-label="Anime audio preference"
-              className="w-full px-2 py-1.5 rounded-lg text-sm bg-zinc-800 text-zinc-300 border border-zinc-700"
-            >
-              <option value="sub">Subbed (original audio)</option>
-              <option value="dub">Dubbed (English audio)</option>
-              <option value="">No preference (use Quality below)</option>
-            </select>
-            {animeAudio === 'dub' && (
-              <p className="text-xs text-zinc-500">
-                Episodes wait for a dubbed or dual audio release instead of grabbing a sub-only one.
-              </p>
-            )}
-            {animeAudio === 'sub' && (
-              <p className="text-xs text-zinc-500">Dub-only releases are skipped. Dual audio still counts, it carries the original track.</p>
-            )}
-          </div>
-        )}
-
-        {!owned && !pending && (
-          <div className="space-y-2">
-            <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-              Quality
-              {isAnime && animeAudio && <span className="ml-2 normal-case font-normal text-zinc-500">handled by the audio choice above</span>}
-            </h4>
-            <label
-              className={`flex items-center gap-2 text-sm select-none ${
-                profileOverride || !highestConfigured || (isAnime && animeAudio) ? 'text-zinc-600' : 'text-zinc-300 cursor-pointer'
-              }`}
-              title={!highestConfigured ? 'Set a Highest Quality Profile in Settings to use this' : undefined}
-            >
-              <input
-                type="checkbox"
-                checked={highestQuality && highestConfigured && !(isAnime && animeAudio)}
-                onChange={(e) => setHighestQuality(e.target.checked)}
-                disabled={Boolean(profileOverride) || !highestConfigured || Boolean(isAnime && animeAudio)}
-                className="accent-amber-400"
-              />
-              Download highest quality
-            </label>
-            {profilesError ? (
-              <p className="text-xs text-red-400">{profilesError}</p>
-            ) : (
-              <select
-                value={isAnime && animeAudio ? '' : profileOverride}
-                onChange={(e) => setProfileOverride(e.target.value)}
-                disabled={profiles === null || Boolean(isAnime && animeAudio)}
-                aria-label="Override quality profile for this request"
-                className="w-full px-2 py-1.5 rounded-lg text-sm bg-zinc-800 text-zinc-300 border border-zinc-700 disabled:opacity-60"
-              >
-                <option value="">{profiles === null ? 'Loading profiles…' : 'Default profile'}</option>
-                {profiles?.map((p) => (
-                  <option key={p.id} value={p.name}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-        )}
-
-        {error && (
-          <div className="rounded-lg bg-red-500/10 ring-1 ring-red-500/30 px-3 py-2 text-sm">
-            <p className="font-medium text-red-300">{owned ? "Couldn't update the show" : "Couldn't add the show"}</p>
-            <p className="text-red-300/80 mt-0.5">{error}</p>
           </div>
         )}
       </div>
