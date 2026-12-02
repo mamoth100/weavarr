@@ -53,9 +53,11 @@ export async function POST(request: Request) {
   }
 
   const bingeAhead = (updates as Record<string, unknown>).BINGE_MODE_AHEAD;
-  if (typeof bingeAhead === 'string' && bingeAhead.trim() !== '') {
+  // An empty value is refused too: the field shows its default filled in, so
+  // a blank one is someone clearing it, not someone leaving it alone.
+  if (typeof bingeAhead === 'string') {
     const n = Number(bingeAhead);
-    if (!Number.isInteger(n) || n < 1 || n > 50) {
+    if (bingeAhead.trim() === '' || !Number.isInteger(n) || n < 1 || n > 50) {
       return NextResponse.json({ error: 'Binge Mode Episodes Ahead must be a whole number from 1 to 50.' }, { status: 400 });
     }
   }

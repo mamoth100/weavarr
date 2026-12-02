@@ -17,6 +17,8 @@ export interface SettingField {
   options?: { value: string; label: string }[];
   /** For boolean fields only - what an unset env var actually evaluates to at runtime (must match the corresponding lib/*.ts check exactly), so the Enable/Disable dropdown reflects real behavior instead of always defaulting to "Disable" when nothing's been explicitly saved yet. */
   defaultValue?: 'true' | 'false';
+  /** For plain text and number fields - what an unset value evaluates to at runtime. The field shows it filled in, so nobody has to read a tooltip to learn the default. */
+  defaultText?: string;
   /** Per-field explainer, rendered as a "?" tooltip on the field's row. Keeps labels short - the what goes in the label, the why/how here. */
   info?: string;
 }
@@ -144,7 +146,7 @@ export const SETTINGS_SCHEMA: SettingField[] = [
   { key: 'ENABLE_AUTO_CLEANUP_MARKED', label: 'Auto-Delete Manual Marks Too', group: 'Auto-Delete', secret: false, type: 'boolean', defaultValue: 'false', info: 'Normally auto-delete only touches episodes with real playback behind them. Turn this on and episodes marked watched by hand in Plex or Jellyfin (no playback recorded at all) also qualify, with the same grace period counted from the mark. Applies immediately, no restart needed.' },
   { key: 'AUTO_CLEANUP_NOTIFY', label: 'Notify on Auto-Deletes', group: 'Auto-Delete', secret: false, type: 'boolean', defaultValue: 'true', info: 'Sends a ping through your notification channels whenever auto-delete removes episodes, listing exactly what was deleted. Applies immediately, no restart needed.' },
   { key: 'BINGE_MODE_TRIGGER', label: 'Binge Mode Trigger', group: 'Binge Mode', secret: false, type: 'select', options: [{ value: 'watched', label: 'Watched' }, { value: 'deleted', label: 'Deleted' }, { value: 'both', label: 'Both' }], info: 'What makes Binge Mode get the next episodes of a show. Watched: when an episode is marked watched. Deleted: when an episode file is removed, by Auto-Delete or by hand. Both: whichever of the two happens. Applies immediately, no restart needed.' },
-  { key: 'BINGE_MODE_AHEAD', label: 'Binge Mode Episodes Ahead', group: 'Binge Mode', secret: false, info: 'How many episodes Binge Mode keeps ready after the last one that was watched or deleted. The default is 6. It carries on into the next season by itself and skips specials and episodes that have not aired. Applies immediately, no restart needed.' },
+  { key: 'BINGE_MODE_AHEAD', label: 'Binge Mode Episodes Ahead', group: 'Binge Mode', secret: false, defaultText: '6', info: 'How many episodes Binge Mode keeps ready after the last one that was watched or deleted, from 1 to 50. It carries on into the next season by itself and skips specials and episodes that have not aired. Applies immediately, no restart needed.' },
   { key: 'MENU_GENRES', label: 'Genre tabs, in order (comma-separated ids)', group: 'Menu', secret: false },
   { key: 'MENU_LINKS', label: 'Other menu items, in order (comma-separated ids)', group: 'Menu', secret: false },
   { key: 'DISCOVER_SECTIONS', label: 'Discover sections, in order (comma-separated kind.type.genre specs)', group: 'Menu', secret: false },
@@ -252,6 +254,7 @@ export interface SettingStatus {
   type?: 'boolean' | 'profile' | 'showlist' | 'select';
   options?: { value: string; label: string }[];
   defaultValue?: 'true' | 'false';
+  defaultText?: string;
   info?: string;
 }
 
@@ -275,6 +278,7 @@ export async function getSettingsStatus(): Promise<SettingStatus[]> {
       type: field.type,
       options: field.options,
       defaultValue: field.defaultValue,
+      defaultText: field.defaultText,
       info: field.info,
     };
   });

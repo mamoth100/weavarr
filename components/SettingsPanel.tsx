@@ -18,6 +18,7 @@ interface SettingStatus {
   type?: 'boolean' | 'profile' | 'showlist' | 'select';
   options?: { value: string; label: string }[];
   defaultValue?: 'true' | 'false';
+  defaultText?: string;
   info?: string;
 }
 
@@ -743,7 +744,9 @@ export default function SettingsPanel({ sections }: { sections?: string[] } = {}
   function isNonSecretClear(key: string, value: string): boolean {
     if (value.trim() !== '') return false;
     const field = settings!.find((s) => s.key === key);
-    return !!field && !field.secret && !!(field.value ?? '').trim();
+    // A field that shows a default counts too: blanking it is a change the
+    // server gets to see and refuse, not an edit that quietly goes nowhere.
+    return !!field && !field.secret && (!!(field.value ?? '').trim() || !!field.defaultText);
   }
 
   const changedCount = new Set([
@@ -1086,7 +1089,7 @@ export default function SettingsPanel({ sections }: { sections?: string[] } = {}
                               ) : (
                                 <input
                                   type={s.secret ? 'password' : 'text'}
-                                  value={s.secret ? (edits[s.key] ?? '') : (edits[s.key] ?? s.value ?? '')}
+                                  value={s.secret ? (edits[s.key] ?? '') : (edits[s.key] ?? (s.value || s.defaultText || ''))}
                                   disabled={clearedKeys.has(s.key)}
                                   onChange={(e) => {
                                     if (clearedKeys.has(s.key)) {
