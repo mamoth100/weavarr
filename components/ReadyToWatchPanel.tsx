@@ -277,6 +277,25 @@ function ShowWatchedDropdown({
     }
   }
 
+  /** Every unwatched episode of the show in one request, so the media server is asked once and not once per episode. */
+  async function markAll() {
+    const episodes = (item.unwatchedEpisodes ?? []).map((e) => ({ seasonNumber: e.seasonNumber, episodeNumber: e.episodeNumber }));
+    if (episodes.length === 0) return;
+    setStatus('loading');
+    setError(null);
+    try {
+      await callMarkWatched({ type: 'tv', title: item.title, episodes });
+      setStatus('idle');
+      setOpen(false);
+      for (const e of episodes) onEpisodeWatched(e.seasonNumber, e.episodeNumber);
+    } catch (err) {
+      setStatus('error');
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  const unwatchedCount = item.unwatchedEpisodes?.length ?? 0;
+
   return (
     <div className="relative" ref={containerRef}>
       <button
@@ -288,6 +307,15 @@ function ShowWatchedDropdown({
       </button>
       {open && (
         <div className="absolute left-0 sm:left-auto sm:right-0 mt-1 z-10 min-w-[110px] max-h-56 overflow-y-auto bg-zinc-800 border border-zinc-700 rounded-lg shadow-lg">
+          {/* Only with more than one episode: with a single one, All and that episode are the same click. */}
+          {unwatchedCount > 1 && (
+            <button
+              onClick={markAll}
+              className="block w-full text-left px-3 py-1.5 text-xs font-semibold text-white border-b border-zinc-700 hover:bg-zinc-700"
+            >
+              All ({unwatchedCount})
+            </button>
+          )}
           {(item.unwatchedEpisodes ?? []).map((e) => (
             <button
               key={`${e.seasonNumber}-${e.episodeNumber}`}
