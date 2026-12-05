@@ -86,6 +86,8 @@ export interface TmdbDetailResponse extends TmdbMovie {
   status?: string;
   spoken_languages?: { iso_639_1: string; english_name: string }[];
   seasons?: TmdbSeason[];
+  /** TV only: the channels or services the show airs on (CBS, FOX, HBO). */
+  networks?: { id: number; name: string }[];
 }
 
 export interface TmdbDiscoverResponse {

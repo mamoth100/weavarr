@@ -63,6 +63,9 @@ export default async function TvPage({ params }: Props) {
 
   const streamingProviders: WatchProvider[] = watchProviders?.flatrate ?? [];
   const rentProviders: WatchProvider[] = watchProviders?.rent ?? [];
+  // The channel the show airs on. A broadcast or cable show can have no
+  // streaming home at all, and then this is the only answer to "where is it".
+  const networks = (detail.networks ?? []).filter((n) => n.name);
 
   const trailerKey = detail.videos?.results
     .filter((v) => v.site === 'YouTube' && v.type === 'Trailer')
@@ -241,11 +244,26 @@ export default async function TvPage({ params }: Props) {
             {trailerKey && <TrailerButton trailerKey={trailerKey} title={detail.title} />}
 
             {/* Where to Watch */}
-            {(streamingProviders.length > 0 || rentProviders.length > 0) && (
+            {(networks.length > 0 || streamingProviders.length > 0 || rentProviders.length > 0) && (
               <div className="mt-6">
                 <h2 className="text-sm font-semibold text-zinc-400 uppercase tracking-wider mb-3">
                   Where to Watch
                 </h2>
+                {networks.length > 0 && (
+                  <div className="mb-3">
+                    <p className="text-xs text-zinc-500 mb-2">Network</p>
+                    <div className="flex flex-wrap gap-2">
+                      {networks.map((n) => (
+                        <span
+                          key={n.id}
+                          className="px-2.5 py-1 rounded-lg text-xs font-medium bg-zinc-800 text-zinc-200 ring-1 ring-white/10"
+                        >
+                          {n.name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {streamingProviders.length > 0 && (
                   <div className="mb-3">
                     <p className="text-xs text-zinc-500 mb-2">Stream</p>
@@ -288,9 +306,11 @@ export default async function TvPage({ params }: Props) {
                     </div>
                   </div>
                 )}
-                <p className="text-xs text-zinc-700 mt-2">
-                  Availability data via JustWatch · {streamingRegionLabel} only
-                </p>
+                {(streamingProviders.length > 0 || rentProviders.length > 0) && (
+                  <p className="text-xs text-zinc-700 mt-2">
+                    Availability data via JustWatch · {streamingRegionLabel} only
+                  </p>
+                )}
               </div>
             )}
 
