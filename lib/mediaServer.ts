@@ -8,7 +8,7 @@
  */
 import * as plex from './plex';
 import * as jellyfin from './jellyfin';
-import { stripDisambiguator } from './titleMatch';
+import { stripDisambiguator, folderName } from './titleMatch';
 
 export function plexEnabled(): boolean {
   return process.env.ENABLE_PLEX !== 'false' && Boolean(process.env.PLEX_URL && process.env.PLEX_TOKEN);
@@ -32,6 +32,8 @@ export interface WatchedEpisode {
   airDate: string | null;
   /** The show's key on its own server, when the history row carries one. */
   showKey?: string;
+  /** The show's folder on disk, when the server gives one. Tells two same-named shows apart. */
+  showFolder?: string;
 }
 
 export interface InProgressMovie {
@@ -176,7 +178,7 @@ export async function getInProgressMovies(): Promise<InProgressMovie[]> {
 
 export async function getEpisodeWatchHistory(limit = 30): Promise<WatchedEpisode[]> {
   const all = (
-    await fromEachServer(
+    await fromEachServer<WatchedEpisode[]>(
       'episode watch history',
       () => plex.getPlexEpisodeWatchHistory(limit),
       () => jellyfin.getJellyfinEpisodeWatchHistory(limit)
@@ -188,9 +190,24 @@ export async function getEpisodeWatchHistory(limit = 30): Promise<WatchedEpisode
   // when it was actually watched; the newer one is just the relay. Titles
   // can differ by a disambiguator between servers ("Kitchen Nightmares"
   // vs "Kitchen Nightmares (US)"), so the key strips that.
+  //
+  // Two different shows can share one name on a server ("99 to Beat" for
+  // the US and the UK show). Those are told apart by folder, and only then:
+  // a name that sits in a single folder keeps the plain key, so a row from a
+  // server that gives no folder still merges with its twin.
+  const titleOf = (w: WatchedEpisode) => stripDisambiguator(w.showTitle).toLowerCase().trim();
+  const foldersByTitle = new Map<string, Set<string>>();
+  for (const w of all) {
+    const folder = folderName(w.showFolder);
+    if (!folder) continue;
+    const set = foldersByTitle.get(titleOf(w)) ?? new Set<string>();
+    set.add(folder);
+    foldersByTitle.set(titleOf(w), set);
+  }
   const earliest = new Map<string, WatchedEpisode>();
   for (const w of all) {
-    const key = `${stripDisambiguator(w.showTitle).toLowerCase().trim()}:${w.seasonNumber}:${w.episodeNumber}`;
+    const shared = (foldersByTitle.get(titleOf(w))?.size ?? 0) > 1;
+    const key = `${titleOf(w)}${shared ? `|${folderName(w.showFolder) ?? ''}` : ''}:${w.seasonNumber}:${w.episodeNumber}`;
     const existing = earliest.get(key);
     if (!existing || new Date(w.viewedAt).getTime() < new Date(existing.viewedAt).getTime()) earliest.set(key, w);
   }

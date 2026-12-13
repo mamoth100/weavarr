@@ -2,7 +2,7 @@ import path from 'path';
 import { readJsonState, writeJsonAtomic } from './jsonState';
 import { getEpisodeWatchHistory, getInProgressEpisodes, getPlayedSessionKeys } from './mediaServer';
 import { getSonarrSeriesList, getSonarrEpisodeFileInfoMap, type SonarrEpisodeFileInfo } from './sonarr';
-import { titlesMatch, findUniqueByTitle } from './titleMatch';
+import { titlesMatch, findUniqueByTitleAndFolder } from './titleMatch';
 import { getRawEnvValue } from './settings';
 
 export interface CleanupCandidate {
@@ -114,6 +114,8 @@ interface WatchSignal {
   thresholdFirstSeen: string | null;
   /** The media server's air date for this episode, when it has one. */
   airDate: string | null;
+  /** The watched show's folder on the media server, when it gives one. */
+  showFolder: string | null;
 }
 
 export async function getCleanupCandidates(limit = 30): Promise<CleanupCandidate[]> {
@@ -170,6 +172,7 @@ export async function getCleanupCandidates(limit = 30): Promise<CleanupCandidate
       reason: played ? 'Watched' : firstSeen ? 'Watched to cleanup threshold' : 'Marked watched manually',
       thresholdFirstSeen: firstSeen,
       airDate: w.airDate ?? null,
+      showFolder: w.showFolder ?? null,
     };
   });
   const almostDoneSignals: WatchSignal[] = overThreshold.map((e) => {
@@ -182,6 +185,7 @@ export async function getCleanupCandidates(limit = 30): Promise<CleanupCandidate
       reason: `${Math.round((e.viewOffset / e.duration) * 100)}% watched`,
       thresholdFirstSeen: (seenKey ? thresholdSeen[seenKey] : null) ?? nowIso,
       airDate: null,
+      showFolder: null,
     };
   });
 
@@ -198,8 +202,12 @@ export async function getCleanupCandidates(limit = 30): Promise<CleanupCandidate
 
     // Strict equality-after-normalization, and exactly one hit. Two Sonarr
     // entries matching the same signal (a show and its remake) is ambiguous,
-    // and an ambiguous match must never reach a delete: skip it.
-    const matchedSeries = findUniqueByTitle(series, watched.showTitle, (s) => s.title);
+    // and an ambiguous match must never reach a delete: skip it. The one
+    // way out is the folder: when the server says which folder the watched
+    // show lives in and exactly one of the matching Sonarr shows uses that
+    // folder, that is the show. A watch on "99 to Beat" used to vanish here
+    // because Sonarr holds both "99 to Beat (US)" and "99 to Beat".
+    const matchedSeries = findUniqueByTitleAndFolder(series, watched.showTitle, watched.showFolder, (s) => s.title, (s) => s.path);
     if (!matchedSeries) continue;
 
     // Dedupe by the resolved Sonarr series, not the raw signal title - the

@@ -48,3 +48,34 @@ export function findUniqueByTitle<T>(items: T[], title: string, getTitle: (item:
   const hits = items.filter((item) => titlesMatch(getTitle(item), title));
   return hits.length === 1 ? hits[0] : null;
 }
+
+/** The last folder of a path, lowercased, whichever slash it uses. Null when there is none. */
+export function folderName(p: string | null | undefined): string | null {
+  if (!p) return null;
+  const parts = p.split(/[\\/]+/).filter(Boolean);
+  const last = parts[parts.length - 1]?.trim().toLowerCase();
+  return last || null;
+}
+
+/**
+ * findUniqueByTitle with a tie-breaker for same-named shows. A media server
+ * can call two different shows by one name ("99 to Beat" for both the US and
+ * the UK show) while Sonarr keeps them apart as "99 to Beat (US)" and "99 to
+ * Beat", so the title alone matches both. The folder the watched show lives in
+ * settles it: both sides read the same folder on disk. With no folder to go
+ * on, or no single folder match, the answer stays null as before.
+ */
+export function findUniqueByTitleAndFolder<T>(
+  items: T[],
+  title: string,
+  folder: string | null | undefined,
+  getTitle: (item: T) => string,
+  getFolder: (item: T) => string | null | undefined
+): T | null {
+  const hits = items.filter((item) => titlesMatch(getTitle(item), title));
+  if (hits.length <= 1) return hits[0] ?? null;
+  const wanted = folderName(folder);
+  if (!wanted) return null;
+  const inFolder = hits.filter((item) => folderName(getFolder(item)) === wanted);
+  return inFolder.length === 1 ? inFolder[0] : null;
+}

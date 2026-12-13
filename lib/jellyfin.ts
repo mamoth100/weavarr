@@ -304,11 +304,37 @@ export interface JellyfinWatchedEpisode {
   airDate: string | null;
   /** The series item id, so the sync can resolve the show without a title lookup. */
   showKey?: string;
+  /** The show's folder on disk. Jellyfin can give two different shows the same name, and the folder tells them apart. */
+  showFolder?: string;
+}
+
+/**
+ * Series id to the folder the series lives in. A failed listing gives an
+ * empty map: the folder is only a tie-breaker, never a reason to lose the
+ * watch history itself.
+ */
+async function getSeriesFolders(): Promise<Map<string, string>> {
+  try {
+    const params = new URLSearchParams({
+      userId: await resolveUserId(),
+      IncludeItemTypes: 'Series',
+      Recursive: 'true',
+      Fields: 'Path',
+    });
+    const res = await fetchWithTimeout(`${JELLYFIN_URL}/Items?${params}`, { headers: headers(), cache: 'no-store' });
+    if (!res.ok) return new Map();
+    const data = await res.json();
+    const items: { Id?: string; Path?: string }[] = data.Items ?? [];
+    return new Map(items.filter((i) => i.Id && i.Path).map((i) => [i.Id as string, i.Path as string]));
+  } catch {
+    return new Map();
+  }
 }
 
 /** Recently watched episodes for the configured user, most recent first. */
 export async function getJellyfinEpisodeWatchHistory(limit = 30): Promise<JellyfinWatchedEpisode[]> {
   requireConfig();
+  const foldersPromise = getSeriesFolders();
   const params = new URLSearchParams({
     userId: await resolveUserId(),
     IncludeItemTypes: 'Episode',
@@ -323,6 +349,7 @@ export async function getJellyfinEpisodeWatchHistory(limit = 30): Promise<Jellyf
   if (!res.ok) throw new Error(`Jellyfin watched episodes failed: ${res.status}`);
   const data = await res.json();
   const items: JellyfinItem[] = data.Items ?? [];
+  const folders = await foldersPromise;
   // A watched double episode (IndexNumber..IndexNumberEnd) counts as every
   // number in its range - Plex lists those numbers as separate episodes, so
   // syncing only the start number would leave the rest unwatched there.
@@ -340,6 +367,7 @@ export async function getJellyfinEpisodeWatchHistory(limit = 30): Promise<Jellyf
           viewedAt: i.UserData!.LastPlayedDate as string,
           airDate: typeof i.PremiereDate === 'string' ? i.PremiereDate.slice(0, 10) : null,
           showKey: i.SeriesId,
+          showFolder: i.SeriesId ? folders.get(i.SeriesId) : undefined,
         });
       }
       return out;

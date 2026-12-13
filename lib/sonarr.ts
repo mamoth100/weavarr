@@ -474,6 +474,8 @@ export interface SonarrSeriesLite {
   title: string;
   tmdbId: number | null;
   posterPath: string | null;
+  /** The show's folder on disk as Sonarr knows it. Tells same-named shows apart. */
+  path: string | null;
 }
 
 export async function getSonarrSeriesList(): Promise<SonarrSeriesLite[]> {
@@ -488,6 +490,7 @@ export async function getSonarrSeriesList(): Promise<SonarrSeriesLite[]> {
       tmdbId: typeof s.tmdbId === 'number' && (s.tmdbId as number) > 0 ? (s.tmdbId as number) : null,
       title: s.title as string,
       posterPath: images.find((img) => img.coverType === 'poster')?.url ?? null,
+      path: typeof s.path === 'string' && s.path ? s.path : null,
     };
   });
 }
